@@ -25,6 +25,8 @@ class Resource(Model):
 class Operation(Model):
     id: str = Field(min_length=1, max_length=100)
     name: str = Field(min_length=1, max_length=300)
+    number: str | None = Field(default=None, min_length=1, max_length=32)
+    method: Literal["universal_cutting", "other"] | None = None
     resource_ids: list[str] = Field(default_factory=list, max_length=100)
     setups: list[str] = Field(default_factory=list, max_length=100)
     transitions: list[str] = Field(default_factory=list, max_length=200)
@@ -36,6 +38,7 @@ class Operation(Model):
 class ProcessPlan(Model):
     id: str = Field(pattern=r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,99}$")
     name: str = Field(min_length=1, max_length=300)
+    part_designation: str | None = Field(default=None, min_length=1, max_length=100)
     part_revision: str = Field(min_length=1, max_length=300)
     drawing_source: str = Field(min_length=1, max_length=2000)
     passport_revision: str = Field(pattern=r"^[0-9a-f]{40}$")

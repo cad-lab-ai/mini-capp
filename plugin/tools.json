@@ -117,7 +117,7 @@
   },
   {
     "name": "inspect",
-    "description": "Read one JSON resource or process plan at a specific revision (max 64 KB per record).",
+    "description": "Read one JSON resource, operation detail or process plan at a specific revision (max 64 KB per record).",
     "inputSchema": {
       "properties": {
         "path": {
@@ -205,7 +205,7 @@
   },
   {
     "name": "impact",
-    "description": "Find current process plans referencing a stable resource ID before changing or deleting it.",
+    "description": "Find current plans and detailed setup/transition uses of a resource ID before changing or deleting it.",
     "inputSchema": {
       "properties": {
         "resource_id": {
@@ -283,6 +283,44 @@
         "path"
       ],
       "title": "route_previewArguments",
+      "type": "object"
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "openWorldHint": false
+    }
+  },
+  {
+    "name": "operation_preview",
+    "description": "Render one detailed cutting operation as draft HTML with forms 3/2a and scoped validation.",
+    "inputSchema": {
+      "properties": {
+        "path": {
+          "title": "Path",
+          "type": "string"
+        },
+        "operation_id": {
+          "title": "Operation Id",
+          "type": "string"
+        },
+        "revision": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Revision"
+        }
+      },
+      "required": [
+        "path",
+        "operation_id"
+      ],
+      "title": "operation_previewArguments",
       "type": "object"
     },
     "annotations": {

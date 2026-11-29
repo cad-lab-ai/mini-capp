@@ -12,7 +12,11 @@ import subprocess
 from tempfile import TemporaryDirectory
 
 from .models import ProcessPlan, Resource
+from .operation import OperationDetail
 from .templating import FIELDS, builtin_template, check_template
+
+RECORD_TYPES = {"factory": Resource, "processes": ProcessPlan, "operations": OperationDetail}
+DATA_ROOTS = (*RECORD_TYPES, "templates")
 
 SECTIONS = ("general", "equipment", "workplaces", "tooling", "materials", "capabilities", "quality", "subcontractors")
 MAX_FILE = 64_000
@@ -89,10 +93,10 @@ class Store:
 
     def path(self, value: str) -> Path:
         parts = PurePosixPath(value).parts
-        if (not parts or parts[0] not in ("factory", "processes", "templates") or "\\" in value or any(ord(c) < 32 for c in value)
+        if (not parts or parts[0] not in DATA_ROOTS or "\\" in value or any(ord(c) < 32 for c in value)
                 or any(p in (".", "..") or p.startswith(".") and p != ".keep" or ":" in p for p in parts)
                 or value != "/".join(parts)):
-            raise ValueError("invalid workspace path; use factory/... or processes/...")
+            raise ValueError("invalid workspace path; use factory/..., processes/... or operations/...")
         target = self.root.joinpath(*parts)
         if not target.resolve().is_relative_to(self.root.resolve()):
             raise ValueError("path escapes workspace")
@@ -108,7 +112,14 @@ class Store:
         return self.git("rev-parse", "--verify", f"{value or 'HEAD'}^{{commit}}")
 
     def files(self, revision: str) -> list[str]:
-        return self.git("ls-tree", "-r", "--name-only", revision, "--", "factory", "processes", "templates").splitlines()
+        return self.git("ls-tree", "-r", "--name-only", revision, "--", *DATA_ROOTS).splitlines()
+
+    def operation_details(self, revision: str, process_id: str | None = None):
+        for path in self.files(revision):
+            if path.startswith("operations/") and path.endswith(".json"):
+                detail = OperationDetail.model_validate(self.load(path, revision))
+                if process_id is None or detail.process_id == process_id:
+                    yield path, detail
 
     def template_get(self, revision: str | None = None) -> dict:
         with self.locked():
@@ -147,7 +158,7 @@ class Store:
                     record = self.load(filename, rev)
                     if text.casefold() not in json.dumps(record, ensure_ascii=False).casefold():
                         continue
-                    entries[filename] = {"path": filename, "type": "record", "id": record["id"], "name": record["name"]}
+                    entries[filename] = {"path": filename, "type": "record", "id": record["id"], "name": record.get("name") or record["operation_id"]}
                 else:
                     child = relative.split("/")[0]
                     key = path + "/" + child
@@ -183,13 +194,13 @@ class Store:
                     p.parent.mkdir(parents=True, exist_ok=True)
                     p.write_text(template_html, encoding="utf-8")
                 self._check_records()
-                self.git("add", "--", *[base for base in ("factory", "processes", "templates") if self.path(base).exists()])
+                self.git("add", "--", *[base for base in DATA_ROOTS if self.path(base).exists() or any(p.startswith(base + "/") for p in snapshot)])
                 if not self.git("diff", "--cached", "--name-only"):
                     return {"revision": before, "changed": False}
                 self.git("commit", "-m", label)
                 return {"revision": self.revision(), "previous_revision": before, "changed": True}
             except Exception:
-                for base in ("factory", "processes", "templates"):
+                for base in DATA_ROOTS:
                     for p in sorted(self.path(base).rglob("*"), key=lambda x: len(x.parts), reverse=True):
                         if p.is_file():
                             p.unlink()
@@ -218,15 +229,18 @@ class Store:
         elif op == "put":
             if p.suffix != ".json":
                 raise ValueError("records must use .json")
-            schema = Resource if change["path"].startswith("factory/") else ProcessPlan
+            schema = RECORD_TYPES[PurePosixPath(change["path"]).parts[0]]
             normalized = schema.model_validate(change["record"]).model_dump()
-            if p.is_file() and json.loads(p.read_text(encoding="utf-8"))["id"] != normalized["id"]:
-                raise ValueError("stable_id: an existing record ID cannot be changed")
+            if p.is_file():
+                previous = json.loads(p.read_text(encoding="utf-8"))
+                keys = ("id", "process_id", "operation_id") if schema is OperationDetail else ("id",)
+                if any(previous[key] != normalized[key] for key in keys):
+                    raise ValueError("stable_id: cannot change the identity or owner of an existing record")
             data = json.dumps(normalized, ensure_ascii=False, indent=2, allow_nan=False) + "\n"
             if len(data.encode("utf-8")) > MAX_FILE:
                 raise ValueError("record exceeds 64 KB")
             p.parent.mkdir(parents=True, exist_ok=True)
-            p.write_text(data, encoding="utf-8")
+            p.write_text(data, encoding="utf-8", newline="\n")
         elif op == "move":
             target = self.path(change["destination"])
             if target.parts[len(self.root.parts)] != p.parts[len(self.root.parts)]:
@@ -245,7 +259,9 @@ class Store:
                 p.unlink()
 
     def _check_records(self):
-        for base, schema in (("factory", Resource), ("processes", ProcessPlan)):
+        operations = {}
+        owners = set()
+        for base, schema in RECORD_TYPES.items():
             ids = set()
             for p in self.path(base).rglob("*"):
                 if not p.is_file() or p.name == ".keep":
@@ -262,6 +278,24 @@ class Store:
                     op_ids = [o.id for o in record.operations]
                     if len(op_ids) != len(set(op_ids)):
                         raise ValueError("duplicate operation IDs")
+                    numbers = [op.number or op.id for op in record.operations]
+                    if len(numbers) != len(set(numbers)):
+                        raise ValueError("duplicate operation numbers")
+                    operations.update({(record.id, op.id): op for op in record.operations})
+                elif isinstance(record, OperationDetail):
+                    owner = (record.process_id, record.operation_id)
+                    if owner in owners:
+                        raise ValueError("duplicate operation detail")
+                    owners.add(owner)
+                    operation = operations.get(owner)
+                    if operation is None:
+                        raise ValueError(f"orphan_operation_detail: {owner}")
+                    if operation.method == "other":
+                        raise ValueError(f"profile_not_applicable: {owner}")
+                    if operation.setups or operation.transitions or operation.control:
+                        raise ValueError(f"detail_conflict: migrate legacy setups, transitions and control in the same batch: {owner}")
+                    if record.piece_time and operation.time_minutes is not None:
+                        raise ValueError(f"detail_conflict: keep piece time in one record: {owner}")
 
     def history(self, limit: int = 20) -> dict:
         if not 1 <= limit <= 100:
@@ -275,9 +309,16 @@ class Store:
         with self.locked():
             rev = self.revision()
             paths = []
+            uses_by_plan = {}
+            for detail_path, detail in self.operation_details(rev):
+                for rid, role, location in detail.resource_uses():
+                    if rid == resource_id:
+                        uses_by_plan.setdefault(detail.process_id, []).append({
+                            "detail_path": detail_path, "operation": detail.operation_id, "role": role, **location})
             for path in self.files(rev):
                 if path.startswith("processes/") and path.endswith(".json"):
                     plan = self.load(path, rev)
-                    if any(resource_id in op["resource_ids"] for op in plan["operations"]):
-                        paths.append({"path": path, "id": plan["id"], "passport_revision": plan["passport_revision"]})
+                    uses = uses_by_plan.get(plan["id"], [])
+                    if uses or any(resource_id in op["resource_ids"] for op in plan["operations"]):
+                        paths.append({"path": path, "id": plan["id"], "passport_revision": plan["passport_revision"], "detail_uses": uses})
             return {"revision": rev, "resource_id": resource_id, "processes": paths, "note": "Plans retain their pinned passport revision; current catalog changes do not rewrite them."}
