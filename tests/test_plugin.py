@@ -9,5 +9,6 @@ def test_runtime_payload_matches_sources():
         assert (root / path).read_text(encoding="utf-8") == content, f"regenerate plugin payload: {path}"
     assert "src/process_planning/templates/route.html" in payload
     tools = json.loads((root / "plugin/tools.json").read_text(encoding="utf-8"))
-    assert len(tools) == 13
+    assert len(tools) == 14
+    assert "src/process_planning/templates/print.css" in payload
     assert any(t["name"] == "operation_preview" for t in tools)

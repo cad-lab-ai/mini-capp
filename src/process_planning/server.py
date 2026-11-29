@@ -5,6 +5,7 @@ from mcp.server.fastmcp import FastMCP
 
 from .models import ProcessPlan, Resource
 from .operation import OperationDetail
+from .pdf_export import export_pdf
 from .planning import assess, render_operation, render_route
 from .store import Store
 
@@ -25,6 +26,7 @@ def tool_contract() -> dict:
     """Get schemas, mutation grammar and supported checks. No model or CAD changes."""
     return {"resource_schema": Resource.model_json_schema(), "process_schema": ProcessPlan.model_json_schema(),
             "operation_detail_schema": OperationDetail.model_json_schema(),
+            "pdf_export": "card_export_pdf(path, operation_id?, revision?) saves a PDF on the execution host. Omit operation_id for a route card or pass its stable ID for a cutting operation. Both use the built-in A4 landscape form. Return the saved path to the user.",
             "operation_cards": "Put one operations/*.json detail per (process_id, operation_id) with profile universal_cutting. Explicitly migrate old setups/transitions/control and clear those lists on the route in the same batch. Operation.number is the printable number; id is stable. method=other excludes the profile. Setups and transitions use array order. Resolve resources at the plan's passport_revision. operation_preview(path, operation_id, revision) returns draft HTML forms 3/2a, scoped findings and profile version. Estimates stay in detail records, only sourced norms print in norm cells.",
             "changes": {"mkdir": ["op", "path"], "put": ["op", "path", "record"], "move": ["op", "path", "destination"], "delete": ["op", "path"]},
             "semantics": "put replaces one complete record; omitted fields receive schema defaults. mkdir creates a section. move preserves record IDs. delete requires an empty directory or one file. Records live under factory/, processes/ or operations/. A batch with changes creates one Git commit; a no-op returns changed: false with the existing revision. Errors roll back the whole batch. No code execution. Expected revision prevents lost updates.",
@@ -95,6 +97,12 @@ def route_preview(path: str, revision: str | None = None) -> dict:
 def operation_preview(path: str, operation_id: str, revision: str | None = None) -> dict:
     """Render one detailed cutting operation as draft HTML with forms 3/2a and scoped validation."""
     return render_operation(store, path, operation_id, revision)
+
+
+@mcp.tool(annotations={"readOnlyHint": False, "destructiveHint": False, "openWorldHint": False})
+def card_export_pdf(path: str, operation_id: str | None = None, revision: str | None = None) -> dict:
+    """Export a route card or one cutting operation as an A4 landscape PDF using the built-in form; returns a local file path."""
+    return export_pdf(store, path, operation_id, revision)
 
 
 @mcp.tool(annotations=READ)

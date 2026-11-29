@@ -17,7 +17,8 @@ test("plugin registers operation cards and routes to the chat execution host", a
     sdk: { threads: { get: async () => ({ environmentId: "env" }) }, environments: { get: async () => ({ hostId: "host-1" }) } },
   } as unknown as BbPluginApi;
   plugin(fake);
-  assert.equal(tools.length, 13);
+  assert.equal(tools.length, 14);
+  assert.ok(tools.some(t => t.name === "mini_capp__card_export_pdf"));
   assert.ok(tools.some(t => t.name === "mini_capp__operation_preview"));
   const signal = new AbortController().signal;
   await tools.find(t => t.name === "mini_capp__template_get").execute({}, { threadId: "chat", signal });

@@ -4,6 +4,8 @@ from importlib.resources import files
 from string import Template
 from textwrap import wrap
 
+from .templating import print_style
+
 PROFILE_VERSION = "universal-cutting-3-2a/1"
 PARAMETERS = (("position", "ПИ"), ("diameter_or_width_mm", "D или B, мм"),
               ("travel_mm", "L, мм"), ("depth_mm", "t, мм"), ("passes", "i"),
@@ -137,5 +139,5 @@ def render_form(plan, op, detail, resources, revision):
                       f"<footer><b>ОК</b><span>Лист {index} из {len(pages)}</span></footer></section>")
     template = Template(files("process_planning").joinpath("templates/operation.html").read_text(encoding="utf-8"))
     html = template.substitute(title=escape(f"ОК {number} — {plan.name}"), revision=revision,
-                               passport=plan.passport_revision, pages="".join(sheets))
+                               passport=plan.passport_revision, pages="".join(sheets), print_style=print_style())
     return {"media_type": "text/html", "html": html, "pages": len(sheets), "profile_version": PROFILE_VERSION}

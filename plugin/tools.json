@@ -329,6 +329,52 @@
     }
   },
   {
+    "name": "card_export_pdf",
+    "description": "Export a route card or one cutting operation as an A4 landscape PDF using the built-in form; returns a local file path.",
+    "inputSchema": {
+      "properties": {
+        "path": {
+          "title": "Path",
+          "type": "string"
+        },
+        "operation_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Operation Id"
+        },
+        "revision": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Revision"
+        }
+      },
+      "required": [
+        "path"
+      ],
+      "title": "card_export_pdfArguments",
+      "type": "object"
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": false,
+      "openWorldHint": false
+    }
+  },
+  {
     "name": "template_get",
     "description": "Read the effective route HTML template (custom or builtin), workspace revision and allowed placeholders. Max 64 KB.",
     "inputSchema": {

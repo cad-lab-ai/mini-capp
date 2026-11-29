@@ -1,0 +1,19 @@
+@page { size: A4 landscape; margin: 0 }
+* { box-sizing: border-box }
+body { margin: 0; background: #dedede; color: #111; font: 10pt Arial,sans-serif }
+.sheet { width: 297mm; height: 210mm; display: flex; flex-direction: column; padding: 4.25mm 5.5mm 7mm; background: white; margin: 4mm auto; break-after: page }
+.sheet:last-child { break-after: auto }
+header,footer { display: flex; justify-content: space-between; padding: 1.5mm 0; font-size: 9pt }
+table { width: 100%; border-collapse: collapse; table-layout: fixed }
+td,th { border: .25mm solid; padding: .6mm 1mm; overflow-wrap: anywhere }
+.fields td { height: 10mm; font: 9pt monospace; vertical-align: top }
+small { display: block; font: 7pt Arial,sans-serif; margin-bottom: .6mm }
+.title-block { flex: 1; display: grid; grid-template-rows: 1fr 1fr }
+.title-block table { height: 100% }
+.fields + .fields { margin-top: -.25mm }
+.lines { margin-top: -.25mm }
+footer { border: .25mm solid; padding-inline: 2mm }
+.lines th { text-align: center; font-size: 7pt; height: 4.25mm; padding: .2mm }
+.lines td { font: 10pt/1.1 monospace; height: 8.5mm; white-space: pre-wrap }
+.mark,.parameter,.time { text-align: center }
+@media print { body {background: white} .sheet {margin: 0} }

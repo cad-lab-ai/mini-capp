@@ -28,7 +28,7 @@ export class MiniCappBridge {
           ),
         ), MINI_CAPP_WORKSPACE: this.workspacePath },
       });
-    const client = new Client({ name: "mini-capp", version: "0.2.0" });
+    const client = new Client({ name: "mini-capp", version: "0.3.0" });
     this.client = client;
     this.transport = transport;
     client.onclose = () => {

@@ -1,9 +1,9 @@
-from html import escape
-from string import Template
 
 from .models import ProcessPlan
 from .store import Store
 from .operation_form import render_form
+from .route_form import route_document
+from .templating import builtin_template
 
 
 def load_snapshot(store, path, revision):
@@ -115,21 +115,12 @@ def render_operation(store, path, operation_id, revision=None):
             "validation": assessment(rev, plan, findings)}
 
 
-def render_route(store: Store, path: str, revision: str | None = None) -> dict:
+def render_route(store: Store, path: str, revision: str | None = None, *, standard_form=False) -> dict:
     assessment, plan = _assess_plan(store, path, revision)
-    e = lambda value: escape(str(value), quote=True)
-    rows = []
-    for op in plan.operations:
-        rows.append("<tr class='operation'>" + "".join(f"<td>{e(v)}</td>" for v in (
-            op.number or op.id, op.name, ", ".join(op.resource_ids),
-            "\n".join(op.setups + op.transitions), "\n".join(op.control),
-            "" if op.time_minutes is None else op.time_minutes)) + "</tr>")
-    for _ in range(max(0, 7 - len(plan.operations))):
-        rows.append("<tr class='blank'>" + "<td>&nbsp;</td>" * 6 + "</tr>")
-    template_info = store.template_get(assessment["revision"])
-    template = Template(template_info["html"])
-    html = template.substitute(name=e(plan.name), designation=e(plan.id), material=e(plan.material),
-                               blank=e(plan.blank), rows="".join(rows), revision=e(assessment["revision"]),
-                               passport_revision=e(plan.passport_revision))
-    return {"media_type": "text/html", "html": html, "validation": assessment,
-            "template": {k: template_info[k] for k in ("source", "path", "revision")}}
+    rev = assessment["revision"]
+    if standard_form:
+        template = {"source": "builtin", "path": "templates/route.html", "revision": rev, "html": builtin_template()}
+    else:
+        template = store.template_get(rev)
+    result = route_document(plan, rev, template.pop("html"))
+    return {"media_type": "text/html", **result, "validation": assessment, "template": template}

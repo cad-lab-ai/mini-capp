@@ -17,7 +17,8 @@ def test_real_stdio_roundtrip(tmp_path):
             async with ClientSession(read, write) as client:
                 await client.initialize()
                 tools = {t.name: t for t in (await client.list_tools()).tools}
-                assert len(tools) == 13
+                assert len(tools) == 14
+                assert not tools["card_export_pdf"].annotations.destructiveHint
                 assert tools["operation_preview"].annotations.readOnlyHint
                 assert tools["template_get"].annotations.readOnlyHint
                 assert tools["template_edit"].annotations.destructiveHint
@@ -67,6 +68,17 @@ def test_real_stdio_roundtrip(tmp_path):
                 card = json.loads(result.content[0].text)
                 assert "Face the blank" in card["html"] and card["pages"] == 1
                 assert card["validation"]["passport_revision"] == head
+                for extra in ({}, {"operation_id": "015"}):
+                    result = await client.call_tool("card_export_pdf", {"path": "processes/p.json", **extra})
+                    if result.isError:
+                        assert "pdf_browser_missing" in result.content[0].text
+                    else:
+                        from pathlib import Path
+                        exported = json.loads(result.content[0].text)
+                        pdf = Path(exported["path"])
+                        assert exported["pages"] == 1 and pdf.read_bytes().startswith(b"%PDF-")
+                        pdf.unlink()
+                        pdf.parent.rmdir()
     async def bounded():
-        await asyncio.wait_for(run(), timeout=45)
+        await asyncio.wait_for(run(), timeout=120)
     asyncio.run(bounded())

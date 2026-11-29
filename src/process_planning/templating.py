@@ -2,11 +2,19 @@
 from pathlib import Path
 from string import Template
 
-FIELDS = ("name", "designation", "material", "blank", "rows", "revision", "passport_revision")
+FIELDS = ("name", "designation", "material", "blank", "rows", "revision", "passport_revision",
+          "title_block", "stock_fields", "page", "pages")
+SHEET_START = "<!-- sheet -->"
+SHEET_END = "<!-- /sheet -->"
+TEMPLATES = Path(__file__).with_name("templates")
+
+
+def print_style() -> str:
+    return (TEMPLATES / "print.css").read_text(encoding="utf-8")
 
 
 def builtin_template() -> str:
-    return Path(__file__).with_name("templates").joinpath("route.html").read_text(encoding="utf-8")
+    return (TEMPLATES / "route.html").read_text(encoding="utf-8").replace("$print_style", print_style())
 
 
 def check_template(html: str) -> None:
@@ -18,5 +26,10 @@ def check_template(html: str) -> None:
     unknown = set(template.get_identifiers()) - set(FIELDS)
     if unknown:
         raise ValueError(f"unknown placeholders: {', '.join(sorted(unknown))}; allowed: {', '.join(FIELDS)}")
+    if SHEET_START in html or SHEET_END in html:
+        _, start, rest = html.partition(SHEET_START)
+        sheet, end, _ = rest.partition(SHEET_END)
+        if not start or not end or html.count(start) != 1 or html.count(end) != 1 or "rows" not in Template(sheet).get_identifiers():
+            raise ValueError("use one sheet block containing $rows")
     if "rows" not in template.get_identifiers():
         raise ValueError("template must include $rows to display the route operations")
